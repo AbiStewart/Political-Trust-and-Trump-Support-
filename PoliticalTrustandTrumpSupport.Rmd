@@ -1,0 +1,162 @@
+---
+title: "Political Trust and Support for Trump"
+author: "Abi"
+date: "2026-11-30"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(questionr)
+library(stargazer)
+library(knitr)
+options(scipen = 999)
+```
+
+# 1. Introduction 
+This analysis investigates whether political trust is associated with support for Donald Trump among American voters. Using data from the 2024 American National Election Study (ANES), it examines whether respondents with different levels of political trust report different levels of support for Trump.
+
+The analysis first establishes the bivariate association between political trust and Trump support. It then uses multiple linear regression to examine whether this relationship remains after controlling for respondents' age. Finally, it considers whether the observed association can be interpreted as causal.
+
+
+# 2. Data and Variables
+(data and variables, ANES 2024 dataset)
+The ANES 2024 dataset is a large survey of American voters conducted by the American National Election Studies. It collects information about people's political opinions, voting behaviour, trust in government, attitudes towards candidates and demographic characteristics.
+
+V241157 measures support for Trump (dependent variable)
+V241229 measures political trust (independent variable)
+V241458x measures respondent's age (control variable)
+
+```{r data-import, include=FALSE}
+anes<-read.csv("/Users/abistewart/Desktop/Quantitative /ANES2024.csv")
+
+# Recode special missing values as NA
+anes$V241157[anes$V241157 %in% c(-9, -8)] <- NA
+anes$V241458x[anes$V241458x == -2] <- NA
+
+# Create political trust variable
+anes$trust <- NA
+
+# Low trust: Never
+anes$trust[anes$V241229 == 5] <- "Low"
+
+# Medium trust: Some of the time and About half the time
+anes$trust[anes$V241229 == 3 |
+          anes$V241229 == 4] <- "Medium"
+
+# High trust: Most of the time and Always
+anes$trust[anes$V241229 == 1 |
+          anes$V241229 == 2] <- "High"
+
+anes$trust <- factor(anes$trust,
+                     levels = c("Low", "Medium", "High"))
+```
+
+## Inspect the variables
+```{r inspect-variables}
+# Political trust
+trust_table <- as.data.frame(table(anes$trust))
+
+trust_table$Percentage <- round(
+  100 * trust_table$Freq / sum(trust_table$Freq), 1
+)
+
+knitr::kable(
+  trust_table,
+  col.names = c("Political Trust", "Frequency", "Percentage (%)"),
+  caption = "Distribution of Political Trust",
+  align = "lrr"
+)
+
+# Trump support
+descriptive_table <- data.frame(
+  Variable = c("Trump support", "Age"),
+  N = c(sum(!is.na(anes$V241157)),
+        sum(!is.na(anes$V241458x))),
+  Mean = c(mean(anes$V241157, na.rm = TRUE),
+           mean(anes$V241458x, na.rm = TRUE)),
+  SD = c(sd(anes$V241157, na.rm = TRUE),
+         sd(anes$V241458x, na.rm = TRUE))
+)
+
+knitr::kable(
+  descriptive_table,
+  digits = 2,
+  caption = "Descriptive Statistics"
+)
+
+
+```
+
+
+# 3. Descriptive Analysis 
+Political trust was measured using five response categories.These were combined into three categories: 
+low trust (“never”)
+medium trust (“some of the time” and “about half the time”)
+high trust (“most of the time” and “always”). 
+
+The original numerical codes were recoded to create new categorical variables. 
+
+
+# 4. Bivariate Association 
+An independent-samples t-test is used to examine whether average support for Trump  differs between respondents with medium and high political trust. The null hypothesis is that there is no difference in average Trump support between the two groups. The alternative hypothesis is that a difference does exist. 
+
+```{r bivariate-analysis}
+tt<-t.test(V241157 ~ trust,
+       data = anes,
+       subset = trust %in% c("Medium", "High"))
+tt_table <- data.frame(
+  Statistic = c("Medium trust mean", "High trust mean",
+                "t-statistic", "Degrees of freedom",
+                "p-value"),
+  Result = c(
+    round(tt$estimate[1], 2),
+    round(tt$estimate[2], 2),
+    round(tt$statistic, 3),
+    round(tt$parameter, 1),
+    format.pval(tt$p.value, digits = 3, eps = 0.001)
+  )
+)
+
+knitr::kable(tt_table, caption = "Welch Two-Sample T-Test Results")
+```
+The t-test results are interpreted using group means, p-value and confidence interval. A p-value below 0.05 indicates that the result is statistically significant and that the difference between the groups is significant. 
+
+The Welch two sample t-test shows a highly statistical significant difference in average support for Trump between respondents with medium and high political trust (t = 14.372, df = 1,393, p < 0.001). The mean Trump support for high political trust was lower at M=21.13 as opposed to medium trust at M=39.88. The difference is 18.75 points. The null hypothesis is rejected. These findings suggest a negative association between political trust and support for Trump across the medium and high-trust groups examined.
+
+# 5. Multiple Regression 
+A multiple linear regression is used to examine whether the association between political trust and support for Trump remains significant after controlling for respondent's age. Medium political trust is used as the reference category. 
+
+```{r regression}
+anes$trust <- relevel(anes$trust, ref = "Medium")
+model1 <- lm(V241157 ~ trust + V241458x,
+             data = anes,
+             subset = trust %in% c("Medium", "High"))
+
+
+model_table <- as.data.frame(summary(model1)$coefficients)
+model_table$Variable <- rownames(model_table)
+rownames(model_table) <- NULL
+
+knitr::kable(
+  model_table,
+  digits = 3,
+  caption = "Multiple Linear Regression Results",
+  col.names = c("Coefficient", "Standard Error",
+                "t-statistic", "p-value", "Variable")
+)
+
+```
+
+
+# 6. Interpretation 
+The regression result indicates that respondents with high political trust reported significantly lower support for Trump than respondents with medium political trust, holding age constant. The coefficient for high political trust was −18.676 (p < 0.001), indicating a difference of approximately 18.68 points between the two groups.
+
+Age had a positive and statistically significant association with Trump support (β = 0.074, p = 0.025). This suggests that each additional year of age was associated with a 0.074 point increase in Trump support, holding political trust constant.
+
+The model was statistically significant overall (F(2, 4409) = 78.69, p < 0.001). However, the R-squared was 0.034. This means that political trust and age together explained approximately 3.4% of the variation in Trump support.
+
+
+# 7. Conclusion 
+The findings indicate a statistically significant negative association between political trust and support for Trump, even after controlling for age. But this relationship is an association rather than causal as other factors such as political ideology may influence political trust and support for Trump. There is an association for political trust and Trump support, but this is not evidence as it could be due to other counfounding variables. 
+
